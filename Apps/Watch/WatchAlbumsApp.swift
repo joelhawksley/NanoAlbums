@@ -3,17 +3,21 @@ import SwiftUI
 
 @main
 struct WatchAlbumsApp: App {
-    @State private var store = ProjectStore()
+    private let screenshotMode = ProcessInfo.processInfo.arguments.contains("-NanoScreenshotMode")
 
     var body: some Scene {
         WindowGroup {
-            HomeView(store: store)
+            if screenshotMode {
+                ScreenshotView()
+            } else {
+                HomeView()
+            }
         }
     }
 }
 
 private struct HomeView: View {
-    let store: ProjectStore
+    @State private var store = ProjectStore()
     @Environment(\.scenePhase) private var scenePhase
     @State private var settings = false
 
@@ -76,6 +80,47 @@ private struct HomeView: View {
     }
 }
 
+private struct ScreenshotView: View {
+    @State private var rating: Int?
+
+    var body: some View {
+        NavigationStack {
+            List {
+                VStack(spacing: 5) {
+                    ZStack {
+                        LinearGradient(colors: [.cyan, .indigo, .purple], startPoint: .topLeading, endPoint: .bottomTrailing)
+                        Circle()
+                            .fill(.black.gradient)
+                            .padding(9)
+                        ForEach([18.0, 23, 28], id: \.self) { radius in
+                            Circle()
+                                .strokeBorder(.white.opacity(0.18), lineWidth: 0.5)
+                                .frame(width: 2 * radius, height: 2 * radius)
+                        }
+                        Circle().fill(.cyan.gradient).frame(width: 22, height: 22)
+                        Circle().fill(.black).frame(width: 4, height: 4)
+                    }
+                    .frame(width: 76, height: 76)
+                    .clipShape(.rect(cornerRadius: 6))
+                    .accessibilityHidden(true)
+                    Text("Ray of Light").font(.headline)
+                    Text("Madonna · 1998").font(.footnote).foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity)
+                .listRowBackground(Color.clear)
+                if let rating {
+                    Label("Rated \(rating) out of 5", systemImage: "checkmark.circle")
+                } else {
+                    RatingForm(initialNotes: "", initialStars: 4, busy: false) { stars, _ in
+                        rating = stars
+                    }
+                }
+            }
+            .navigationTitle("Today's Album")
+        }
+    }
+}
+
 private struct ProjectForm: View {
     let store: ProjectStore
     let onboarding: Bool
@@ -123,14 +168,15 @@ private struct ProjectForm: View {
 }
 
 private struct RatingForm: View {
-    @State private var stars = 0
+    @State private var stars: Int
     @State private var notes: String
     @State private var error: String?
     let busy: Bool
     let submit: (Int, String) async throws -> Void
 
-    init(initialNotes: String, busy: Bool, submit: @escaping (Int, String) async throws -> Void) {
+    init(initialNotes: String, initialStars: Int = 0, busy: Bool, submit: @escaping (Int, String) async throws -> Void) {
         _notes = State(initialValue: initialNotes)
+        _stars = State(initialValue: initialStars)
         self.busy = busy
         self.submit = submit
     }

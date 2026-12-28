@@ -15,3 +15,5 @@ Run core tests with `xcrun swift test`. The decoding fixture is a trimmed, sanit
 Install [gh-signoff](https://github.com/basecamp/gh-signoff) with `gh extension install basecamp/gh-signoff`. Push your commit, then run `bin/ci` on your Mac to run the core tests and sign off on GitHub if they pass.
 
 Run `xcrun swift Tools/generate_app_icon.swift` to regenerate the watch icon: a vinyl record with a soft shadow on a pink-to-magenta gradient.
+
+Run `bin/screenshot` with an Apple Watch Ultra (49mm) simulator installed to regenerate `docs/screenshot.png`. It launches the app with `-NanoScreenshotMode`, which shows a sample album with generated artwork and a working star picker without an account or network access.

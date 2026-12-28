@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+
+device=$(xcrun simctl list devices available --json | /usr/bin/ruby -rjson -e '
+  candidates = JSON.parse(STDIN.read).fetch("devices").flat_map do |runtime, devices|
+    next [] unless runtime.start_with?("com.apple.CoreSimulator.SimRuntime.watchOS-")
+    version = runtime.split("-").drop(1).map(&:to_i)
+    devices.map do |device|
+      name = device.fetch("name")
+      match = /\AApple Watch Ultra(?: (\d+))? \(49mm\)\z/.match(name)
+      next unless match
+      [name == "Apple Watch Ultra 4 (49mm)" ? 1 : 0, (match[1] || "1").to_i,
+       version, device.fetch("udid"), name]
+    end.compact
+  end
+  abort "No available Apple Watch Ultra (49mm) simulator. Install a watchOS runtime and add an Ultra in Xcode." if candidates.empty?
+  selected = candidates.max
+  warn "Capturing on #{selected.last}"
+  puts selected[-2]
+')
+
+xcodebuild -quiet -project WatchAlbums.xcodeproj -scheme WatchAlbums \
+  -configuration Debug -destination 'generic/platform=watchOS Simulator' \
+  -derivedDataPath "$work/build" build
+
+app="$work/build/Build/Products/Debug-watchsimulator/WatchAlbums.app"
+bundle_id=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Info.plist")
+xcrun simctl bootstatus "$device" -b
+if ! xcrun simctl status_bar "$device" override --time '9:41'; then
+  echo "Could not set simulator time to 9:41; continuing with the displayed time." >&2
+fi
+xcrun simctl install "$device" "$app"
+xcrun simctl launch --terminate-running-process "$device" "$bundle_id" -NanoScreenshotMode
+sleep 3
+xcrun simctl io "$device" screenshot "$work/screenshot.png"
+
+dimensions=$(sips -g pixelWidth -g pixelHeight "$work/screenshot.png" |
+  awk '/pixelWidth:/ {width=$2} /pixelHeight:/ {height=$2} END {print width "x" height}')
+if [[ "$dimensions" != 422x514 ]]; then
+  echo "Expected a native 422x514 screenshot, got $dimensions." >&2
+  exit 1
+fi
+mkdir -p docs
+mv "$work/screenshot.png" docs/screenshot.png
+echo "Saved docs/screenshot.png ($dimensions)"
