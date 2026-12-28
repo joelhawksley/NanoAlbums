@@ -100,3 +100,44 @@ struct AlbumsCoreTests {
         #expect(cached.paused == nil)
     }
 }
+
+@Suite(.serialized)
+struct AlbumsAPIThrottleTests {
+    @Test(arguments: [URLError.Code.cancelled, .notConnectedToInternet, .timedOut])
+    func incompleteFetchDoesNotThrottleNextFetch(_ code: URLError.Code) async throws {
+        let body = try Data(contentsOf: #require(Bundle.module.url(forResource: "project", withExtension: "json", subdirectory: "Fixtures")))
+        StubProtocol.responses = [.failure(URLError(code)), .success(body)]
+        let api = AlbumsAPI(session: StubProtocol.session())
+        let project = try ProjectName("sample-project")
+
+        await #expect(throws: URLError.self) { try await api.fetch(project) }
+        #expect(try await api.fetch(project).previousAlbum?.album.name == "Odelay")
+        await #expect(throws: AlbumsError.throttled) { try await api.fetch(project) }
+    }
+}
+
+private final class StubProtocol: URLProtocol, @unchecked Sendable {
+    nonisolated(unsafe) static var responses: [Result<Data, URLError>] = []
+
+    static func session() -> URLSession {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [StubProtocol.self]
+        return URLSession(configuration: configuration)
+    }
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func stopLoading() {}
+
+    override func startLoading() {
+        switch Self.responses.removeFirst() {
+        case .failure(let error):
+            client?.urlProtocol(self, didFailWithError: error)
+        case .success(let data):
+            let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+            client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocol(self, didLoad: data)
+            client?.urlProtocolDidFinishLoading(self)
+        }
+    }
+}

@@ -13,6 +13,7 @@ final class ProjectStore {
     private let defaults: UserDefaults
     private let api = AlbumsAPI()
     private var snapshot: Snapshot?
+    private var autoRefresh: Task<Void, Never>?
     private(set) var name: ProjectName?
     private(set) var isBusy = false
     private(set) var message: String?
@@ -42,6 +43,15 @@ final class ProjectStore {
         defaults.set(selected.value, forKey: "selectedProject")
         name = selected
         message = nil
+    }
+
+    /// Starts a refresh owned by the store, so it isn't cancelled when the scene leaves the active phase.
+    func startAutoRefresh() {
+        guard autoRefresh == nil else { return }
+        autoRefresh = Task {
+            await refresh()
+            autoRefresh = nil
+        }
     }
 
     func refresh(explicit: Bool = false) async {

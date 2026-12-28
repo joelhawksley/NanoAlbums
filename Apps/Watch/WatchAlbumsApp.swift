@@ -70,8 +70,8 @@ private struct HomeView: View {
                 }
             }
         }
-        .task(id: scenePhase) {
-            if scenePhase == .active { await store.refresh() }
+        .onChange(of: scenePhase, initial: true) { _, phase in
+            if phase == .active { store.startAutoRefresh() }
         }
     }
 }

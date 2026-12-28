@@ -28,11 +28,12 @@ public actor AlbumsAPI {
     public func fetch(_ project: ProjectName) async throws -> Project {
         let now = ContinuousClock.now
         if let lastFetch, now - lastFetch < .seconds(Self.refreshInterval) { throw AlbumsError.throttled }
-        lastFetch = now
         var request = URLRequest(url: Self.url("api", "v1", "projects", project.value))
         request.cachePolicy = .reloadIgnoringLocalCacheData
         request.timeoutInterval = 15
         let (data, response) = try await session.data(for: request)
+        // Only completed requests count toward the throttle, so a cancelled or failed fetch can be retried.
+        lastFetch = now
         guard let http = response as? HTTPURLResponse else { throw AlbumsError.invalidResponse }
         switch http.statusCode {
         case 200: return try JSONDecoder().decode(Project.self, from: data)
