@@ -23,12 +23,26 @@ guard let space = CGColorSpace(name: CGColorSpace.sRGB),
                               space: space, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
 else { fatalError("Could not create the icon canvas.") }
 
-// The record is full-bleed so the watch's circular mask becomes its edge.
-let recordRadius: CGFloat = 725
+guard let background = CGGradient(colorsSpace: space, colors: [color(0xFF5C93), color(0xC41D5F)] as CFArray,
+                                  locations: nil)
+else { fatalError("Could not create the background gradient.") }
+context.drawLinearGradient(background, start: CGPoint(x: 0, y: size), end: .zero, options: [])
+
+let recordRadius: CGFloat = 512
+let recordScale: CGFloat = 0.755
+context.saveGState()
+context.setShadow(offset: CGSize(width: 0, height: -8), blur: 40, color: color(0x000000, alpha: 0.34))
 context.setFillColor(color(0x0D0D0D))
-context.fill(CGRect(x: 0, y: 0, width: size, height: size))
+context.fillEllipse(in: circle(recordRadius * recordScale))
+context.restoreGState()
 
 context.saveGState()
+context.translateBy(x: center.x, y: center.y)
+context.scaleBy(x: recordScale, y: recordScale)
+context.translateBy(x: -center.x, y: -center.y)
+context.saveGState()
+context.addEllipse(in: circle(recordRadius))
+context.clip()
 // Overlapping low-alpha wedges approximate a soft reflection across opposite quadrants.
 for base in [CGFloat.pi * 3 / 4, -CGFloat.pi / 4] {
     for step in 0..<10 {
@@ -65,6 +79,7 @@ star.closeSubpath()
 context.addPath(star)
 context.setFillColor(color(0xF8EED5))
 context.fillPath()
+context.restoreGState()
 
 guard let image = context.makeImage() else { fatalError("Could not render the icon.") }
 
